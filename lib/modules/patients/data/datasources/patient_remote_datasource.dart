@@ -2,10 +2,23 @@ import '../../../../core/api/api_client.dart';
 import '../../../../core/api/api_endpoints.dart';
 import '../../domain/entities/patient_directory_entry.dart';
 import '../../domain/entities/patient_registration.dart';
+import '../../domain/entities/patient_queue_page.dart';
 
 abstract interface class PatientRemoteDataSource {
   Future<String> registerPatient(PatientRegistration registration);
   Future<List<PatientDirectoryEntry>> fetchPatients();
+  Future<void> addToQueue({
+    required String patientId,
+    required String doctorId,
+    required String consultationDate,
+    required String session,
+  });
+  Future<PatientQueuePage> fetchPatientQueue({
+    required String consultationDate,
+    required String session,
+    required int page,
+    required int size,
+  });
 }
 
 class PatientRemoteDataSourceImpl implements PatientRemoteDataSource {
@@ -34,8 +47,16 @@ class PatientRemoteDataSourceImpl implements PatientRemoteDataSource {
 
     final body = response.data;
     if (body is String && body.trim().isNotEmpty) return body;
-    if (body is Map<String, dynamic> && body['message'] != null) {
-      return body['message'].toString();
+    if (body is Map<String, dynamic>) {
+      final data = body['data'];
+      final patient = body['patient'];
+      final id =
+          body['patientId'] ??
+          body['id'] ??
+          (data is Map ? data['patientId'] ?? data['id'] : data) ??
+          (patient is Map ? patient['patientId'] ?? patient['id'] : null);
+      if (id != null) return id.toString();
+      if (body['message'] != null) return body['message'].toString();
     }
     return 'Patient created successfully';
   }
@@ -45,6 +66,59 @@ class PatientRemoteDataSourceImpl implements PatientRemoteDataSource {
     final response = await apiClient.get(ApiEndpoints.patients);
     final records = _patientRecords(response.data);
     return records.map(PatientDirectoryEntry.fromJson).toList(growable: false);
+  }
+
+  @override
+  Future<void> addToQueue({
+    required String patientId,
+    required String doctorId,
+    required String consultationDate,
+    required String session,
+  }) async {
+    await apiClient.post(
+      ApiEndpoints.addToDoctorQueue,
+      data: {
+        'patientId': patientId,
+        'doctorId': doctorId,
+        'consultationDate': consultationDate,
+        'session': session,
+        'consultationNotes': 'Follow-up visit',
+      },
+    );
+  }
+
+  @override
+  Future<PatientQueuePage> fetchPatientQueue({
+    required String consultationDate,
+    required String session,
+    required int page,
+    required int size,
+  }) async {
+    final response = await apiClient.get(
+      ApiEndpoints.doctorQueuePatients,
+      queryParameters: {
+        'consultationDate': consultationDate,
+        'session': session,
+        'page': page,
+        'size': size,
+      },
+    );
+    final body = response.data;
+    if (body is! Map<String, dynamic> || body['content'] is! List) {
+      throw const FormatException('Invalid patient queue response.');
+    }
+    final content = (body['content'] as List)
+        .map(_patientRecord)
+        .map(PatientDirectoryEntry.fromJson)
+        .toList(growable: false);
+    return PatientQueuePage(
+      patients: content,
+      page: (body['number'] as num?)?.toInt() ?? page,
+      size: (body['size'] as num?)?.toInt() ?? size,
+      totalElements: (body['totalElements'] as num?)?.toInt() ?? content.length,
+      totalPages:
+          (body['totalPages'] as num?)?.toInt() ?? (content.isEmpty ? 0 : 1),
+    );
   }
 
   List<Map<String, dynamic>> _patientRecords(dynamic body) {

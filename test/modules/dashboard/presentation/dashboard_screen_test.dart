@@ -1,8 +1,9 @@
-import 'package:clinic_app/modules/dashboard/domain/entities/doctor_profile.dart';
+﻿import 'package:clinic_app/modules/dashboard/domain/entities/doctor_profile.dart';
 import 'package:clinic_app/modules/dashboard/domain/repositories/doctor_profile_repository.dart';
 import 'package:clinic_app/modules/dashboard/presentation/presenter/dashboard_presenter.dart';
 import 'package:clinic_app/modules/dashboard/presentation/view/dashboard_screen.dart';
 import 'package:clinic_app/modules/patients/domain/entities/patient_directory_entry.dart';
+import 'package:clinic_app/modules/patients/domain/entities/patient_queue_page.dart';
 import 'package:clinic_app/modules/patients/domain/repositories/patient_repository.dart';
 import 'package:clinic_app/modules/patients/domain/entities/patient_registration.dart';
 import 'package:clinic_app/modules/patients/presentation/presenter/patient_directory_presenter.dart';
@@ -39,7 +40,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(repository.fetchCount, 0);
+    expect(repository.fetchCount, 1);
     expect(find.text('New patient'), findsNothing);
     expect(find.text('New consultation'), findsNothing);
     expect(find.text('Consultations'), findsNothing);
@@ -54,6 +55,8 @@ void main() {
     expect(find.text('Register Patient'), findsOneWidget);
     expect(find.text('Overview'), findsOneWidget);
     expect(find.text('Today at your clinic'), findsOneWidget);
+
+    expect(find.text('MBBS'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Doctor profile'));
     await tester.pumpAndSettle();
@@ -76,6 +79,7 @@ void main() {
         ProviderScope(
           overrides: [
             doctorProfileRepositoryProvider.overrideWithValue(repository),
+            authNotifierProvider.overrideWith(_FakeAuthNotifier.new),
             patientRegistrationPresenterProvider.overrideWith(
               _FakePatientRegistrationPresenter.new,
             ),
@@ -91,6 +95,47 @@ void main() {
         find.widgetWithText(FilledButton, 'Create patient'),
       );
       expect(createButton.onPressed, isNotNull);
+
+      final dateField = find.byType(TextFormField).at(2);
+      await tester.ensureVisible(dateField);
+      await tester.enterText(dateField, '01/01/2000');
+      expect(
+        tester.widget<TextFormField>(dateField).controller!.text,
+        '01/01/2000',
+      );
+
+      await tester.tap(find.byTooltip('Choose date'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'patient registration remains enabled when profile fails but login has clinic ID',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            doctorProfileRepositoryProvider.overrideWithValue(
+              _FakeDoctorProfileRepository(shouldFail: true),
+            ),
+            authNotifierProvider.overrideWith(_FakeAuthNotifier.new),
+            patientRegistrationPresenterProvider.overrideWith(
+              _FakePatientRegistrationPresenter.new,
+            ),
+          ],
+          child: const MaterialApp(home: PatientRegistrationScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Unable to load clinic details'), findsOneWidget);
+      final createButton = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Create patient'),
+      );
+      expect(createButton.onPressed, isNotNull);
+      AppToast.clearAll();
+      await tester.pump(const Duration(milliseconds: 400));
     },
   );
 
@@ -126,6 +171,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sample Patient'));
     await tester.pumpAndSettle();
+    expect(
+      find.text('Do you want to start the consultation now?'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Yes'));
+    await tester.pumpAndSettle();
 
     expect(find.text('Consultation for patient-123'), findsOneWidget);
   });
@@ -146,7 +197,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Nandana NP'), findsOneWidget);
-    expect(find.text('Patient No. P-100  •  8590116078'), findsOneWidget);
+    expect(find.text('8590116078'), findsOneWidget);
     expect(find.text('Register patient'), findsOneWidget);
     expect(find.text('Register a patient'), findsNothing);
   });
@@ -161,17 +212,23 @@ class _FakeAuthNotifier extends AuthNotifier {
       fullName: 'Dr. Demo',
       email: '',
       role: 'DOCTOR',
+      clinicId: 'clinic-id',
       clinicName: 'Demo Clinic',
     ),
   );
 }
 
 class _FakeDoctorProfileRepository implements DoctorProfileRepository {
+  final bool shouldFail;
+
+  _FakeDoctorProfileRepository({this.shouldFail = false});
+
   var fetchCount = 0;
 
   @override
   Future<DoctorProfile> fetchProfile() async {
     fetchCount++;
+    if (shouldFail) throw Exception('Profile unavailable');
     return const DoctorProfile(
       id: 'doctor-id',
       name: 'Dr. Demo',
@@ -193,6 +250,14 @@ class _FakePatientRegistrationPresenter extends PatientRegistrationPresenter {
 
 class _FakePatientRepository implements PatientRepository {
   @override
+  Future<void> addToQueue({
+    required String patientId,
+    required String doctorId,
+    required String consultationDate,
+    required String session,
+  }) async {}
+
+  @override
   Future<String> registerPatient(PatientRegistration registration) async =>
       'Saved';
 
@@ -205,4 +270,21 @@ class _FakePatientRepository implements PatientRepository {
       contactNumber: '8590116078',
     ),
   ];
+
+  @override
+  Future<PatientQueuePage> fetchPatientQueue({
+    required String consultationDate,
+    required String session,
+    required int page,
+    required int size,
+  }) async {
+    final patients = await fetchPatients();
+    return PatientQueuePage(
+      patients: patients,
+      page: page,
+      size: size,
+      totalElements: patients.length,
+      totalPages: patients.isEmpty ? 0 : 1,
+    );
+  }
 }

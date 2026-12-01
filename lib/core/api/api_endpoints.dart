@@ -13,6 +13,8 @@ class ApiEndpoints {
   // ─── Patients ─────────────────────────────────────────────────────
   static const String registerPatient = '/doctor/register/patient';
   static const String doctorProfile = '/doctor/profile';
+  static String patientDetailsForClinic(String clinicId, String patientId) =>
+      '/doctor/clinic/$clinicId/patients/$patientId';
   static const String patients = '/patients';
   static String patientById(String id) => '/patients/$id';
   static String patientAllergies(String id) => '/patients/$id/allergies';
@@ -44,5 +46,7 @@ class ApiEndpoints {
 
   // ─── Queue ────────────────────────────────────────────────────────
   static const String queue = '/queue';
+  static const String doctorQueuePatients = '/doctor/queue/patients';
+  static const String addToDoctorQueue = '/doctor/queue/patients';
   static String queueEntryStatus(String id) => '/queue/$id/status';
 }

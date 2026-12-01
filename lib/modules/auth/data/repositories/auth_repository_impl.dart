@@ -15,8 +15,8 @@ class AuthRepositoryImpl implements AuthRepository {
   AuthRepositoryImpl({
     required AuthRemoteDataSource dataSource,
     required TokenStorage tokenStorage,
-  })  : _dataSource = dataSource,
-        _tokenStorage = tokenStorage;
+  }) : _dataSource = dataSource,
+       _tokenStorage = tokenStorage;
 
   @override
   Future<LoginResult> login(String username, String password) async {
@@ -32,20 +32,23 @@ class AuthRepositoryImpl implements AuthRepository {
       fullName: username,
       email: '',
       role: response.role,
+      clinicId: response.clinicId,
     );
 
-    await _tokenStorage.saveUserData(jsonEncode({
-      'id': user.id,
-      'username': user.username,
-      'fullName': user.fullName,
-      'email': user.email,
-      'phone': user.phone,
-      'specialization': user.specialization,
-      'profileImage': user.profileImage,
-      'role': user.role,
-      'clinicId': user.clinicId,
-      'clinicName': user.clinicName,
-    }));
+    await _tokenStorage.saveUserData(
+      jsonEncode({
+        'id': user.id,
+        'username': user.username,
+        'fullName': user.fullName,
+        'email': user.email,
+        'phone': user.phone,
+        'specialization': user.specialization,
+        'profileImage': user.profileImage,
+        'role': user.role,
+        'clinicId': user.clinicId,
+        'clinicName': user.clinicName,
+      }),
+    );
 
     return LoginResult(user: user, message: response.message);
   }

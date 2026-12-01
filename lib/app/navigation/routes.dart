@@ -34,6 +34,10 @@ final routerProvider = Provider<GoRouter>((ref) {
     refreshListenable: refresh,
     redirect: (context, state) {
       final authState = ref.read(authNotifierProvider); // read, not watch
+      if (authState is AuthInitial) {
+        return null;
+      }
+
       final isAuthenticated = authState is AuthAuthenticated;
       final isOnLoginPage = state.matchedLocation == AppPages.login;
 

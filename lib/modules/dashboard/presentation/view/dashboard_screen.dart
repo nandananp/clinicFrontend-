@@ -20,14 +20,25 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadDoctorProfile());
+  }
+
+  @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authNotifierProvider);
+    final doctorProfile = ref
+        .watch(doctorProfilePresenterProvider)
+        .asData
+        ?.value;
     final fallbackName = authState is AuthAuthenticated
         ? authState.user.fullName
         : 'Doctor';
     final fallbackClinic = authState is AuthAuthenticated
         ? authState.user.clinicName ?? 'Clinic'
         : 'Clinic';
+    final clinicName = doctorProfile?.clinicName ?? fallbackClinic;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isDesktop = screenWidth >= 1000;
 
@@ -56,7 +67,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             child: Column(
               children: [
                 _DashboardHeader(
-                  clinicName: fallbackClinic,
+                  clinicName: clinicName,
                   isDesktop: isDesktop,
                   onLogout: () =>
                       ref.read(authNotifierProvider.notifier).logout(),
@@ -80,7 +91,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           children: [
                             _WelcomeSection(
                               name: fallbackName,
-                              clinicName: fallbackClinic,
+                              clinicName: clinicName,
+                              designation: doctorProfile?.designation,
                             ),
                             const SizedBox(height: 26),
                             const _DashboardOverview(),
@@ -150,11 +162,11 @@ class _DashboardSidebar extends StatelessWidget {
                   const SizedBox(width: 12),
                   const Expanded(
                     child: Text(
-                      'myClinic',
+                      'Akshaya',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 23,
+                        fontWeight: FontWeight.w900,
                       ),
                     ),
                   ),
@@ -407,8 +419,13 @@ class _DashboardHeader extends StatelessWidget {
 class _WelcomeSection extends StatelessWidget {
   final String name;
   final String clinicName;
+  final String? designation;
 
-  const _WelcomeSection({required this.name, required this.clinicName});
+  const _WelcomeSection({
+    required this.name,
+    required this.clinicName,
+    required this.designation,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -537,6 +554,17 @@ class _WelcomeSection extends StatelessWidget {
                     height: 1.2,
                   ),
                 ),
+                if (designation != null && designation!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    designation!.trim(),
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.88),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 Text(
                   'Here is your clinic overview for today.',
