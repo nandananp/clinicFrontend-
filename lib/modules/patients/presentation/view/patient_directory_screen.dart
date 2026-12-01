@@ -95,7 +95,7 @@ class _PatientDirectoryScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Patient queue',
                   style: TextStyle(
                     color: AppColors.heading,
@@ -104,7 +104,7 @@ class _PatientDirectoryScreenState
                   ),
                 ),
                 const SizedBox(height: 5),
-                const Text(
+                Text(
                   'Review scheduled consultations and patient check-in details.',
                   style: TextStyle(
                     color: AppColors.textSecondary,
@@ -124,7 +124,7 @@ class _PatientDirectoryScreenState
                   child: Container(
                     clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.surface,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: AppColors.border),
                     ),
@@ -157,7 +157,7 @@ class _PatientDirectoryScreenState
                                     headingRowColor: WidgetStatePropertyAll(
                                       AppColors.grey50,
                                     ),
-                                    headingTextStyle: const TextStyle(
+                                    headingTextStyle: TextStyle(
                                       color: AppColors.textSecondary,
                                       fontSize: 11,
                                       fontWeight: FontWeight.w700,
@@ -209,7 +209,7 @@ class _PatientDirectoryScreenState
                                           DataCell(
                                             Text(
                                               '${(result?.page ?? 0) * (result?.size ?? presenter?.pageSize ?? 20) + index + 1}',
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 color: AppColors.textSecondary,
                                                 fontSize: 12,
                                                 fontWeight: FontWeight.w600,
@@ -225,7 +225,7 @@ class _PatientDirectoryScreenState
                                                       AppColors.primarySurface,
                                                   child: Text(
                                                     _initials(patient.name),
-                                                    style: const TextStyle(
+                                                    style: TextStyle(
                                                       color: AppColors.primary,
                                                       fontSize: 11,
                                                       fontWeight:
@@ -247,7 +247,7 @@ class _PatientDirectoryScreenState
                                                         patient.name,
                                                         overflow: TextOverflow
                                                             .ellipsis,
-                                                        style: const TextStyle(
+                                                        style: TextStyle(
                                                           color:
                                                               AppColors.heading,
                                                           fontWeight:
@@ -262,7 +262,7 @@ class _PatientDirectoryScreenState
                                                           maxLines: 1,
                                                           overflow: TextOverflow
                                                               .ellipsis,
-                                                          style: const TextStyle(
+                                                          style: TextStyle(
                                                             color: AppColors
                                                                 .textSecondary,
                                                             fontSize: 11,
@@ -293,7 +293,7 @@ class _PatientDirectoryScreenState
                                                 patient.tokenNumber
                                                         ?.toString() ??
                                                     '-',
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   color: AppColors.primaryDark,
                                                   fontWeight: FontWeight.w700,
                                                 ),
@@ -314,7 +314,7 @@ class _PatientDirectoryScreenState
                                               patient.consultationNotes ?? '-',
                                               maxLines: 2,
                                               overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 color: AppColors.textSecondary,
                                                 fontSize: 12,
                                               ),
@@ -582,7 +582,7 @@ class _FilterPanel extends StatelessWidget {
         return Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surface,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: AppColors.border),
           ),
@@ -641,20 +641,20 @@ class _PaginationFooter extends StatelessWidget {
     return Container(
       height: 62,
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(top: BorderSide(color: AppColors.border)),
       ),
       child: Row(
         children: [
           Text(
             '$start–$end of $totalElements patients',
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.textSecondary,
               fontSize: 12,
             ),
           ),
           const Spacer(),
-          const Text(
+          Text(
             'Rows',
             style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
           ),
@@ -738,7 +738,7 @@ class _MessageState extends StatelessWidget {
           const SizedBox(height: 14),
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.heading,
               fontSize: 16,
               fontWeight: FontWeight.w700,
@@ -748,7 +748,7 @@ class _MessageState extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.textSecondary,
               fontSize: 12,
             ),

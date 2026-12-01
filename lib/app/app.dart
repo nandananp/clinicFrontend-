@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme/app_theme.dart';
+import '../core/theme/theme_controller.dart';
 import '../core/widgets/app_toast.dart';
 import '../modules/auth/presentation/providers/auth_provider.dart';
 import 'navigation/routes.dart';
@@ -32,19 +33,26 @@ class _ClinicAppState extends ConsumerState<ClinicApp> {
     // even when the screen that triggered them is gone.
     AppToast.navigatorKey = router.routerDelegate.navigatorKey;
 
-    return MaterialApp.router(
-      title: 'Clinic Management',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      routerConfig: router,
-      builder: (context, child) {
-        final mediaQuery = MediaQuery.of(context);
-        final systemScale = mediaQuery.textScaler.scale(1);
-        return MediaQuery(
-          data: mediaQuery.copyWith(
-            textScaler: TextScaler.linear(systemScale * 1.2),
-          ),
-          child: child ?? const SizedBox.shrink(),
+    return ValueListenableBuilder<bool>(
+      valueListenable: ThemeController.isDark,
+      builder: (context, isDark, _) {
+        return MaterialApp.router(
+          title: 'Clinic Management',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.lightTheme,
+          darkTheme: AppTheme.darkTheme,
+          themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
+          routerConfig: router,
+          builder: (context, child) {
+            final mediaQuery = MediaQuery.of(context);
+            final systemScale = mediaQuery.textScaler.scale(1);
+            return MediaQuery(
+              data: mediaQuery.copyWith(
+                textScaler: TextScaler.linear(systemScale * 1.2),
+              ),
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
         );
       },
     );

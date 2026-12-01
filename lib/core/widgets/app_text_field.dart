@@ -64,7 +64,7 @@ class AppTextField extends StatelessWidget {
             ),
             if (isRequired) ...[
               const SizedBox(width: 4),
-              const Text(
+              Text(
                 '*',
                 style: TextStyle(color: AppColors.error, fontSize: 14),
               ),

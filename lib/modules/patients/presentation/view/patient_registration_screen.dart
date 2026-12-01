@@ -65,20 +65,22 @@ class _PatientRegistrationScreenState
 
   bool _handleArrowNavigation(KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return false;
-    final direction = switch (event.logicalKey) {
-      LogicalKeyboardKey.arrowDown => TraversalDirection.down,
-      LogicalKeyboardKey.arrowUp => TraversalDirection.up,
-      LogicalKeyboardKey.arrowLeft => TraversalDirection.left,
-      LogicalKeyboardKey.arrowRight => TraversalDirection.right,
+    final forward = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowRight => true,
+      LogicalKeyboardKey.arrowUp || LogicalKeyboardKey.arrowLeft => false,
       _ => null,
     };
     final focusedNode = FocusManager.instance.primaryFocus;
-    if (direction == null ||
+    if (forward == null ||
         focusedNode == null ||
         !focusedNode.ancestors.contains(_arrowNavigationNode)) {
       return false;
     }
-    focusedNode.focusInDirection(direction);
+    if (forward) {
+      focusedNode.nextFocus();
+    } else {
+      focusedNode.previousFocus();
+    }
     return true;
   }
 
@@ -147,7 +149,7 @@ class _PatientRegistrationScreenState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Add a patient',
                           style: TextStyle(
                             color: AppColors.heading,
@@ -156,7 +158,7 @@ class _PatientRegistrationScreenState
                           ),
                         ),
                         const SizedBox(height: 6),
-                        const Text(
+                        Text(
                           'Enter the patient details to create a clinic record.',
                           style: TextStyle(
                             color: AppColors.textSecondary,
@@ -204,8 +206,7 @@ class _PatientRegistrationScreenState
                                   label: 'Contact number',
                                   requiredField: true,
                                   keyboardType: TextInputType.phone,
-                                  validator: (value) =>
-                                      _required(value, 'Contact number'),
+                                  validator: _validatePhone,
                                 ),
                                 _textField(
                                   controller: _email,
@@ -216,7 +217,7 @@ class _PatientRegistrationScreenState
                                       return null;
                                     }
                                     if (!RegExp(
-                                      r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+                                      r'^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$',
                                     ).hasMatch(value.trim())) {
                                       return 'Enter a valid email address';
                                     }
@@ -251,6 +252,7 @@ class _PatientRegistrationScreenState
                                   controller: _emergencyNumber,
                                   label: 'Contact number',
                                   keyboardType: TextInputType.phone,
+                                  validator: _validateOptionalPhone,
                                 ),
                               ],
                             ),
@@ -401,7 +403,7 @@ class _PatientRegistrationScreenState
         context.go(AppPages.patients);
         return;
       }
-      final details = await showDialog<({DateTime date, String session})>(
+      final details = await showDialog<({DateTime date, String session, String notes})>(
         context: context,
         builder: (dialogContext) => _QueueDetailsDialog(),
       );
@@ -432,6 +434,7 @@ class _PatientRegistrationScreenState
             consultationDate:
                 '${details.date.year}-${details.date.month.toString().padLeft(2, '0')}-${details.date.day.toString().padLeft(2, '0')}',
             session: details.session,
+            consultationNotes: details.notes,
           );
       if (!mounted) return;
       await ref
@@ -598,6 +601,19 @@ class _PatientRegistrationScreenState
     return value == null || value.trim().isEmpty ? '$label is required' : null;
   }
 
+  String? _validatePhone(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Contact number is required';
+    }
+    final digits = value.replaceAll(RegExp(r'\D'), '');
+    return digits.length == 10 ? null : 'Enter a valid 10-digit phone number';
+  }
+
+  String? _validateOptionalPhone(String? value) {
+    if (value == null || value.trim().isEmpty) return null;
+    return _validatePhone(value);
+  }
+
   String? _optional(String value) {
     final trimmed = value.trim();
     return trimmed.isEmpty ? null : trimmed;
@@ -652,58 +668,130 @@ class _QueueDetailsDialog extends StatefulWidget {
 class _QueueDetailsDialogState extends State<_QueueDetailsDialog> {
   DateTime _date = DateTime.now();
   String _session = 'MORNING';
+  final _notesController = TextEditingController();
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    constraints: const BoxConstraints(maxWidth: 600),
-    insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 28),
-    actionsPadding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
-    title: const Text('Add to patient queue'),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        OutlinedButton.icon(
-          onPressed: () async {
-            final picked = await showDatePicker(
-              context: context,
-              initialDate: _date,
-              firstDate: DateTime(2020),
-              lastDate: DateTime(2100),
-            );
-            if (picked != null) setState(() => _date = picked);
-          },
-          icon: const Icon(Icons.calendar_today_outlined),
-          label: Text('Consultation date: ${_formatQueueDate(_date)}'),
+  void dispose() {
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+    alignment: Alignment.center,
+    insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 18),
+    child: SizedBox(
+      width: (MediaQuery.sizeOf(context).width - 24)
+          .clamp(0.0, 720.0)
+          .toDouble(),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 720,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.88,
         ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          initialValue: _session,
-          decoration: const InputDecoration(labelText: 'Session'),
-          items: const [
-            DropdownMenuItem(value: 'MORNING', child: Text('Morning')),
-            DropdownMenuItem(value: 'AFTERNOON', child: Text('Afternoon')),
-            DropdownMenuItem(value: 'EVENING', child: Text('Evening')),
-          ],
-          onChanged: (value) {
-            if (value != null) setState(() => _session = value);
-          },
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(28, 26, 28, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Add to Patient Queue',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: AppColors.heading,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Choose a consultation date and session for this patient.',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 22),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    alignment: Alignment.centerLeft,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 15,
+                    ),
+                  ),
+                  onPressed: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: _date,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2100),
+                    );
+                    if (picked != null) setState(() => _date = picked);
+                  },
+                  icon: const Icon(Icons.calendar_today_outlined),
+                  label: Text(
+                    'Consultation date: ${_formatQueueDate(_date)}',
+                  ),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  initialValue: _session,
+                  decoration: const InputDecoration(labelText: 'Session'),
+                  items: const [
+                    DropdownMenuItem(value: 'MORNING', child: Text('Morning')),
+                    DropdownMenuItem(
+                      value: 'AFTERNOON',
+                      child: Text('Afternoon'),
+                    ),
+                    DropdownMenuItem(value: 'EVENING', child: Text('Evening')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setState(() => _session = value);
+                  },
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _notesController,
+                  minLines: 3,
+                  maxLines: 5,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    labelText: 'Consultation notes',
+                    hintText: 'Add any notes for this consultation',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Cancel'),
+                    ),
+                    const SizedBox(width: 12),
+                    FilledButton.icon(
+                      onPressed: () => Navigator.pop(
+                        context,
+                        (
+                          date: _date,
+                          session: _session,
+                          notes: _notesController.text.trim(),
+                        ),
+                      ),
+                      icon: const Icon(Icons.check_rounded, size: 18),
+                      label: const Text('Add to queue'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
-      ],
+      ),
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed: () =>
-            Navigator.pop(context, (date: _date, session: _session)),
-        child: const Text('Submit'),
-      ),
-    ],
   );
 }
-
 String _formatQueueDate(DateTime date) {
   final month = date.month.toString().padLeft(2, '0');
   final day = date.day.toString().padLeft(2, '0');
@@ -734,13 +822,13 @@ class _ClinicContextCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.location_on_outlined, color: AppColors.primary),
+          Icon(Icons.location_on_outlined, color: AppColors.primary),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Registering patient under',
                   style: TextStyle(
                     color: AppColors.textSecondary,
@@ -755,7 +843,7 @@ class _ClinicContextCard extends StatelessWidget {
                           : hasError
                           ? 'Unable to load clinic details'
                           : 'Clinic details are required to register a patient'),
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.heading,
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
@@ -795,7 +883,7 @@ class _FormSection extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.border),
       ),
@@ -804,7 +892,7 @@ class _FormSection extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.heading,
               fontSize: 15,
               fontWeight: FontWeight.w700,
@@ -813,7 +901,7 @@ class _FormSection extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             subtitle,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.textSecondary,
               fontSize: 11,
             ),

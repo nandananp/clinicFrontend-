@@ -110,7 +110,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     // Mobile / Tablet Layout
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -126,7 +126,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             child: Container(
               constraints: const BoxConstraints(maxWidth: 420),
               decoration: BoxDecoration(
-                color: AppColors.white,
+                color: AppColors.surface,
                 borderRadius: BorderRadius.circular(24),
                 boxShadow: [
                   BoxShadow(
@@ -195,7 +195,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             controller: _usernameController,
             focusNode: _usernameFocus,
             isRequired: true,
-            prefixIcon: const Padding(
+            prefixIcon: Padding(
               padding: EdgeInsets.only(left: 12),
               child: Icon(
                 Icons.person_outline_rounded,
@@ -220,7 +220,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             focusNode: _passwordFocus,
             obscureText: _obscurePassword,
             isRequired: true,
-            prefixIcon: const Padding(
+            prefixIcon: Padding(
               padding: EdgeInsets.only(left: 12),
               child: Icon(
                 Icons.lock_outline_rounded,
@@ -284,7 +284,7 @@ class _BrandingPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -326,7 +326,7 @@ class _BrandingPanel extends StatelessWidget {
                         ),
                       ],
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.local_hospital_rounded,
                       size: 48,
                       color: AppColors.white,

@@ -20,7 +20,7 @@ class PatientRepositoryImpl implements PatientRepository {
   }
 
   @override
-  Future<void> addToQueue({required String patientId, required String doctorId, required String consultationDate, required String session}) => dataSource.addToQueue(patientId: patientId, doctorId: doctorId, consultationDate: consultationDate, session: session);
+  Future<void> addToQueue({required String patientId, required String doctorId, required String consultationDate, required String session, required String consultationNotes}) => dataSource.addToQueue(patientId: patientId, doctorId: doctorId, consultationDate: consultationDate, session: session, consultationNotes: consultationNotes);
 
   @override
   Future<PatientQueuePage> fetchPatientQueue({required String consultationDate, required String session, required int page, required int size}) {

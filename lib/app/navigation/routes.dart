@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/theme/theme_controller.dart';
 import '../../modules/auth/presentation/providers/auth_provider.dart';
 import '../../modules/auth/presentation/view/login_screen.dart';
 import '../../modules/auth/presentation/state/auth_state.dart';
@@ -26,6 +27,9 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.listen<AuthState>(authNotifierProvider, (_, _) {
     refresh.value++;
   });
+  void refreshForThemeChange() => refresh.value++;
+  ThemeController.isDark.addListener(refreshForThemeChange);
+  ref.onDispose(() => ThemeController.isDark.removeListener(refreshForThemeChange));
   ref.onDispose(refresh.dispose);
 
   return GoRouter(

@@ -171,20 +171,22 @@ class _ConsultationWorkspaceScreenState
 
   bool _handleArrowNavigation(KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return false;
-    final direction = switch (event.logicalKey) {
-      LogicalKeyboardKey.arrowDown => TraversalDirection.down,
-      LogicalKeyboardKey.arrowUp => TraversalDirection.up,
-      LogicalKeyboardKey.arrowLeft => TraversalDirection.left,
-      LogicalKeyboardKey.arrowRight => TraversalDirection.right,
+    final forward = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.arrowRight => true,
+      LogicalKeyboardKey.arrowUp || LogicalKeyboardKey.arrowLeft => false,
       _ => null,
     };
     final focusedNode = FocusManager.instance.primaryFocus;
-    if (direction == null ||
+    if (forward == null ||
         focusedNode == null ||
         !focusedNode.ancestors.contains(_arrowNavigationNode)) {
       return false;
     }
-    focusedNode.focusInDirection(direction);
+    if (forward) {
+      focusedNode.nextFocus();
+    } else {
+      focusedNode.previousFocus();
+    }
     return true;
   }
 
@@ -413,7 +415,7 @@ class _ConsultationWorkspaceScreenState
                   flex: 3,
                   child: _WorkspacePanel(
                     title: 'Vitals & history',
-                    trailing: const Icon(
+                    trailing: Icon(
                       Icons.monitor_heart_outlined,
                       color: AppColors.primary,
                       size: 18,
@@ -432,7 +434,7 @@ class _ConsultationWorkspaceScreenState
                           _compactInput(_weightController, 'Weight'),
                         ]),
                         const SizedBox(height: 4),
-                        const Text(
+                        Text(
                           'ALLERGIES & CONDITIONS',
                           style: TextStyle(
                             color: AppColors.textSecondary,
@@ -448,7 +450,7 @@ class _ConsultationWorkspaceScreenState
                         ]),
                         const SizedBox(height: 8),
                         const Divider(height: 12),
-                        const Text(
+                        Text(
                           'PRESCRIPTION HISTORY',
                           style: TextStyle(
                             color: AppColors.textSecondary,
@@ -496,7 +498,7 @@ class _ConsultationWorkspaceScreenState
                             lines: 2,
                           ),
                         ]),
-                        const Padding(
+                        Padding(
                           padding: EdgeInsets.only(top: 1, bottom: 4),
                           child: Text(
                             'PRESCRIPTION',
@@ -615,7 +617,7 @@ class _ConsultationWorkspaceScreenState
               Expanded(
                 child: Text(
                   'Medicine ${index + 1}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.heading,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -673,7 +675,7 @@ class _ConsultationWorkspaceScreenState
             spacing: 6,
             runSpacing: 2,
             children: [
-              const Text(
+              Text(
                 'Frequency *',
                 style: TextStyle(
                   color: AppColors.textSecondary,
@@ -702,7 +704,7 @@ class _ConsultationWorkspaceScreenState
                     avatar: Icon(choice.$3, size: 15, color: choice.$4),
                     label: Text(choice.$2),
                     selectedColor: AppColors.primarySurface,
-                    backgroundColor: Colors.white,
+                    backgroundColor: AppColors.surface,
                     side: BorderSide(
                       color: medicine.frequencyTimes.contains(choice.$1)
                           ? AppColors.primary
@@ -716,7 +718,7 @@ class _ConsultationWorkspaceScreenState
             ],
           ),
           if (medicine.showFrequencyError)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(left: 4, top: 2),
               child: Text(
                 'Select at least one time of day.',
@@ -1108,7 +1110,7 @@ class _SubmissionBanner extends StatelessWidget {
         color: AppColors.primarySurface,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: const Row(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(Icons.info_outline_rounded, color: AppColors.primary, size: 19),
@@ -1147,7 +1149,7 @@ class _WorkspacePanel extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.border),
         boxShadow: [
@@ -1166,7 +1168,7 @@ class _WorkspacePanel extends StatelessWidget {
               Expanded(
                 child: Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.heading,
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -1223,8 +1225,8 @@ class _PatientWorkspaceHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const CircleAvatar(
-            backgroundColor: Colors.white,
+          CircleAvatar(
+            backgroundColor: AppColors.surface,
             child: Icon(Icons.person_outline_rounded, color: AppColors.primary),
           ),
           const SizedBox(width: 10),
@@ -1236,7 +1238,7 @@ class _PatientWorkspaceHeader extends StatelessWidget {
                   patient?.name ?? 'Patient details',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.heading,
                     fontWeight: FontWeight.w700,
                   ),
@@ -1248,19 +1250,22 @@ class _PatientWorkspaceHeader extends StatelessWidget {
                   children: [
                     Text(
                       details,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.textSecondary,
                         fontSize: 11,
                       ),
                     ),
                     if (displayBloodGroup != null &&
                         displayBloodGroup.isNotEmpty)
-                      Text(
-                        'Blood group: $displayBloodGroup',
-                        style: const TextStyle(
-                          color: AppColors.heading,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
+                      Tooltip(
+                        message: 'Blood group',
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.bloodtype_outlined, size: 16, color: AppColors.error),
+                            const SizedBox(width: 4),
+                            Text(displayBloodGroup, style: TextStyle(color: AppColors.heading, fontSize: 11, fontWeight: FontWeight.w700)),
+                          ],
                         ),
                       ),
                   ],
@@ -1295,7 +1300,7 @@ class _HeaderMeta extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             color: AppColors.textSecondary,
             fontSize: 9,
             fontWeight: FontWeight.w700,
@@ -1304,7 +1309,7 @@ class _HeaderMeta extends StatelessWidget {
         const SizedBox(height: 3),
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             color: AppColors.heading,
             fontSize: 12,
             fontWeight: FontWeight.w600,
@@ -1324,7 +1329,7 @@ class _CompactTimer extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       _formatDuration(elapsed),
-      style: const TextStyle(
+      style: TextStyle(
         color: AppColors.primaryDark,
         fontFeatures: [FontFeature.tabularFigures()],
         fontSize: 14,
@@ -1360,9 +1365,9 @@ class _ConsultationTimerCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.timer_outlined, color: AppColors.primary),
+          Icon(Icons.timer_outlined, color: AppColors.primary),
           const SizedBox(width: 10),
-          const Expanded(
+          Expanded(
             child: Text(
               'Consultation in progress',
               style: TextStyle(
@@ -1373,7 +1378,7 @@ class _ConsultationTimerCard extends StatelessWidget {
           ),
           Text(
             '$hours:$minutes:$seconds',
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.primaryDark,
               fontFeatures: [FontFeature.tabularFigures()],
               fontSize: 18,
@@ -1418,7 +1423,7 @@ class _HistoryPlaceholder extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.heading,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -1427,7 +1432,7 @@ class _HistoryPlaceholder extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   message,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 11,
                     height: 1.45,
@@ -1468,7 +1473,7 @@ class _CompactHistoryLine extends StatelessWidget {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.heading,
                   fontSize: 10,
                   fontWeight: FontWeight.w600,
@@ -1478,7 +1483,7 @@ class _CompactHistoryLine extends StatelessWidget {
                 message,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 9,
                 ),
@@ -1508,7 +1513,7 @@ class _ConsultationSection extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.border),
       ),
@@ -1517,7 +1522,7 @@ class _ConsultationSection extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.heading,
               fontSize: 15,
               fontWeight: FontWeight.w700,
@@ -1526,7 +1531,7 @@ class _ConsultationSection extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             description,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.textSecondary,
               fontSize: 11,
             ),

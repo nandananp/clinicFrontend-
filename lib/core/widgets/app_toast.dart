@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../theme/app_colors.dart';
 
 enum ToastType { success, error, warning, info }
 
@@ -48,9 +49,9 @@ class AppToast {
   static const Color warningAccent = Color(0xFFF59E0B);
   static const Color infoAccent = Color(0xFF369D96);
 
-  static const Color _heading = Color(0xFF0F2A37);
-  static const Color _subtle = Color(0xFF64748B);
-  static const Color _border = Color(0xFFE2E8F0);
+  static Color get _heading => AppColors.heading;
+  static Color get _subtle => AppColors.textSecondary;
+  static Color get _border => AppColors.border;
 
   // ── Old-style API (title first, message optional) ───────────────────
   static void success(BuildContext? context, String title, {String? message}) =>
@@ -349,7 +350,7 @@ class _ToastCardState extends State<_ToastCard> with TickerProviderStateMixin {
           child: Container(
             margin: const EdgeInsets.only(bottom: 10),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.surface,
               borderRadius: BorderRadius.circular(9),
               border: Border.all(color: AppToast._border),
               boxShadow: [
@@ -393,7 +394,7 @@ class _ToastCardState extends State<_ToastCard> with TickerProviderStateMixin {
                             children: [
                               Text(
                                 widget.toast.title,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
                                   color: AppToast._heading,
@@ -403,7 +404,7 @@ class _ToastCardState extends State<_ToastCard> with TickerProviderStateMixin {
                                 const SizedBox(height: 2),
                                 Text(
                                   widget.toast.message,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11.5,
                                     color: AppToast._subtle,
                                     height: 1.35,
@@ -416,7 +417,7 @@ class _ToastCardState extends State<_ToastCard> with TickerProviderStateMixin {
                         const SizedBox(width: 6),
                         IconButton(
                           onPressed: _dismiss,
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.close_rounded,
                             size: 15,
                             color: AppToast._subtle,

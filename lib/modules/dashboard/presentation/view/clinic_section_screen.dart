@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/navigation/app_pages.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/theme_controller.dart';
 
 enum ClinicSection { appointments, medicines, billing, settings }
 
@@ -24,7 +25,9 @@ class ClinicSectionScreen extends StatelessWidget {
         ),
         title: Text(config.title),
       ),
-      body: Center(
+      body: section == ClinicSection.settings
+          ? const _AppearanceSettings()
+          : Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
@@ -34,7 +37,7 @@ class ClinicSectionScreen extends StatelessWidget {
               children: [
                 Text(
                   config.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.heading,
                     fontSize: 26,
                     fontWeight: FontWeight.w700,
@@ -43,7 +46,7 @@ class ClinicSectionScreen extends StatelessWidget {
                 const SizedBox(height: 7),
                 Text(
                   config.description,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 13,
                   ),
@@ -53,7 +56,7 @@ class ClinicSectionScreen extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(26),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.surface,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: AppColors.border),
                   ),
@@ -78,7 +81,7 @@ class ClinicSectionScreen extends StatelessWidget {
                               children: [
                                 Text(
                                   config.emptyTitle,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     color: AppColors.heading,
                                     fontSize: 16,
                                     fontWeight: FontWeight.w700,
@@ -87,7 +90,7 @@ class ClinicSectionScreen extends StatelessWidget {
                                 const SizedBox(height: 4),
                                 Text(
                                   config.emptyMessage,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     color: AppColors.textSecondary,
                                     fontSize: 12,
                                     height: 1.5,
@@ -101,7 +104,7 @@ class ClinicSectionScreen extends StatelessWidget {
                       const SizedBox(height: 22),
                       const Divider(),
                       const SizedBox(height: 16),
-                      const Row(
+                      Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Icon(
@@ -127,6 +130,58 @@ class ClinicSectionScreen extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AppearanceSettings extends StatelessWidget {
+  const _AppearanceSettings();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Appearance', style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 8),
+              Text('Choose the display that feels most comfortable during your clinic day.', style: Theme.of(context).textTheme.bodyMedium),
+              const SizedBox(height: 22),
+              ValueListenableBuilder<bool>(
+                valueListenable: ThemeController.isDark,
+                builder: (context, isDark, _) => Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Display mode', style: Theme.of(context).textTheme.titleMedium),
+                        const SizedBox(height: 6),
+                        Text('Your choice is saved on this device.', style: Theme.of(context).textTheme.bodySmall),
+                        const SizedBox(height: 18),
+                        SegmentedButton<bool>(
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(value: false, icon: Icon(Icons.light_mode_outlined), label: Text('Light mode')),
+                            ButtonSegment(value: true, icon: Icon(Icons.dark_mode_outlined), label: Text('Dark mode')),
+                          ],
+                          selected: {isDark},
+                          onSelectionChanged: (selection) => ThemeController.setDark(selection.first),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

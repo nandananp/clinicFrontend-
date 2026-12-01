@@ -255,6 +255,7 @@ class _FakePatientRepository implements PatientRepository {
     required String doctorId,
     required String consultationDate,
     required String session,
+    required String consultationNotes,
   }) async {}
 
   @override

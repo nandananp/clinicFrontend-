@@ -60,7 +60,7 @@ class AppButton extends StatelessWidget {
             child: CircularProgressIndicator(
               strokeWidth: 2,
               valueColor: AlwaysStoppedAnimation<Color>(
-                isOnPrimary ? AppColors.white : AppColors.primary,
+                isOnPrimary ? AppColors.textOnPrimary : AppColors.primary,
               ),
             ),
           )
@@ -79,7 +79,7 @@ class AppButton extends StatelessWidget {
                 label,
                 style: AppTextStyles.buttonMedium.copyWith(
                   fontSize: fontSize,
-                  color: isOnPrimary ? AppColors.white : AppColors.primary,
+                  color: isOnPrimary ? AppColors.textOnPrimary : AppColors.primary,
                 ),
               ),
             ],
@@ -90,7 +90,7 @@ class AppButton extends StatelessWidget {
           onPressed: isLoading ? null : onPressed,
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.primary,
-            foregroundColor: AppColors.white,
+            foregroundColor: AppColors.textOnPrimary,
             disabledBackgroundColor: AppColors.primary.withAlpha(153),
             minimumSize: Size(isFullWidth ? double.infinity : 0, buttonHeight),
             padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
@@ -124,7 +124,7 @@ class AppButton extends StatelessWidget {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
-            side: const BorderSide(color: AppColors.primary),
+            side: BorderSide(color: AppColors.primary),
           ),
           child: child,
         ),

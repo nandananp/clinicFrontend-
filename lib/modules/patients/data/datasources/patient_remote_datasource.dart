@@ -12,6 +12,7 @@ abstract interface class PatientRemoteDataSource {
     required String doctorId,
     required String consultationDate,
     required String session,
+    required String consultationNotes,
   });
   Future<PatientQueuePage> fetchPatientQueue({
     required String consultationDate,
@@ -74,6 +75,7 @@ class PatientRemoteDataSourceImpl implements PatientRemoteDataSource {
     required String doctorId,
     required String consultationDate,
     required String session,
+    required String consultationNotes,
   }) async {
     await apiClient.post(
       ApiEndpoints.addToDoctorQueue,
@@ -82,7 +84,7 @@ class PatientRemoteDataSourceImpl implements PatientRemoteDataSource {
         'doctorId': doctorId,
         'consultationDate': consultationDate,
         'session': session,
-        'consultationNotes': 'Follow-up visit',
+        'consultationNotes': consultationNotes,
       },
     );
   }

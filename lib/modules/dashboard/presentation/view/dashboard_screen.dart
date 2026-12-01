@@ -173,7 +173,7 @@ class _DashboardSidebar extends StatelessWidget {
                 ],
               ),
             ),
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(22, 0, 0, 12),
               child: Text(
                 'WORKSPACE',
@@ -302,9 +302,9 @@ class _DashboardHeader extends StatelessWidget {
     return Container(
       height: 76,
       padding: EdgeInsets.symmetric(horizontal: isDesktop ? 32 : 18),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.primarySurface,
-        border: Border(bottom: BorderSide(color: Color(0xFFD5EAE7))),
+        border: Border(bottom: BorderSide(color: AppColors.border)),
       ),
       child: Row(
         children: [
@@ -318,7 +318,7 @@ class _DashboardHeader extends StatelessWidget {
             ),
             const SizedBox(width: 8),
           ],
-          const Icon(
+          Icon(
             Icons.location_on_outlined,
             size: 18,
             color: AppColors.primary,
@@ -329,7 +329,7 @@ class _DashboardHeader extends StatelessWidget {
               clinicName,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 color: AppColors.heading,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
@@ -365,7 +365,7 @@ class _DashboardHeader extends StatelessWidget {
           MenuAnchor(
             alignmentOffset: const Offset(0, 10),
             style: MenuStyle(
-              backgroundColor: const WidgetStatePropertyAll(Colors.white),
+              backgroundColor: WidgetStatePropertyAll(AppColors.surface),
               elevation: const WidgetStatePropertyAll(12),
               padding: const WidgetStatePropertyAll(EdgeInsets.zero),
               shape: WidgetStatePropertyAll(
@@ -388,7 +388,7 @@ class _DashboardHeader extends StatelessWidget {
                     width: 1.5,
                   ),
                 ),
-                child: const CircleAvatar(
+                child: CircleAvatar(
                   radius: 16,
                   backgroundColor: AppColors.primarySurface,
                   child: Icon(
@@ -460,7 +460,7 @@ class _WelcomeSection extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [AppColors.sidebar, AppColors.sidebarHover],
@@ -524,7 +524,7 @@ class _WelcomeSection extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.calendar_today_outlined,
                             color: AppColors.primaryLight,
                             size: 13,
@@ -586,7 +586,7 @@ class _WelcomeSection extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.location_on_outlined,
                         color: AppColors.primaryLight,
                         size: 16,
@@ -629,7 +629,7 @@ class _DashboardOverview extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -655,11 +655,11 @@ class _DashboardOverview extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surface,
                 border: Border.all(color: AppColors.border),
                 borderRadius: BorderRadius.circular(9),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
@@ -706,7 +706,7 @@ class _DashboardOverview extends StatelessWidget {
                 subtitle: 'Your clinic schedule',
                 icon: Icons.calendar_month_outlined,
                 accent: const Color(0xFF5977D8),
-                tint: const Color(0xFFEEF2FF),
+                tint: AppColors.isDark ? AppColors.grey100 : const Color(0xFFEEF2FF),
                 onTap: () => context.go(AppPages.appointments),
               ),
               _OverviewCard(
@@ -714,7 +714,7 @@ class _DashboardOverview extends StatelessWidget {
                 subtitle: 'Invoices and payments',
                 icon: Icons.receipt_long_outlined,
                 accent: const Color(0xFFD58A30),
-                tint: const Color(0xFFFFF4E5),
+                tint: AppColors.isDark ? AppColors.grey100 : const Color(0xFFFFF4E5),
                 onTap: () => context.go(AppPages.billing),
               ),
               _OverviewCard(
@@ -722,7 +722,7 @@ class _DashboardOverview extends StatelessWidget {
                 subtitle: 'Clinic medicine catalogue',
                 icon: Icons.medication_outlined,
                 accent: const Color(0xFF8A61BC),
-                tint: const Color(0xFFF4EDFA),
+                tint: AppColors.isDark ? AppColors.grey100 : const Color(0xFFF4EDFA),
                 onTap: () => context.go(AppPages.medicines),
               ),
             ];
@@ -762,7 +762,7 @@ class _OverviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: AppColors.surface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
@@ -789,7 +789,7 @@ class _OverviewCard extends StatelessWidget {
                     width: 42,
                     height: 42,
                     decoration: BoxDecoration(
-                      color: tint,
+                      color: AppColors.isDark ? AppColors.grey100 : tint,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(icon, color: accent, size: 20),
@@ -805,7 +805,7 @@ class _OverviewCard extends StatelessWidget {
               const SizedBox(height: 16),
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.heading,
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
@@ -814,7 +814,7 @@ class _OverviewCard extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 subtitle,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 11,
                 ),
@@ -831,7 +831,7 @@ class _OverviewCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  const Text(
+                  Text(
                     'Ready to open',
                     style: TextStyle(
                       color: AppColors.textSecondary,
@@ -857,14 +857,14 @@ class _ActivityPanel extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
               Expanded(
                 child: Text(
@@ -884,7 +884,7 @@ class _ActivityPanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Daily activity and schedule',
             style: TextStyle(color: AppColors.textSecondary, fontSize: 11),
           ),
@@ -897,7 +897,7 @@ class _ActivityPanel extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: AppColors.borderLight),
             ),
-            child: const Row(
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(
@@ -934,7 +934,7 @@ class _ActivityPanel extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          const Row(
+          Row(
             children: [
               Icon(
                 Icons.verified_user_outlined,
@@ -1020,7 +1020,7 @@ class _ProfileStatus extends StatelessWidget {
         Flexible(
           child: Text(
             message,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.textSecondary,
               fontSize: 12,
               fontWeight: FontWeight.w500,
@@ -1049,7 +1049,7 @@ class _DoctorProfileCard extends StatelessWidget {
               width: 46,
               height: 46,
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
+                gradient: LinearGradient(
                   colors: [AppColors.primary, AppColors.primaryDark],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
@@ -1071,7 +1071,7 @@ class _DoctorProfileCard extends StatelessWidget {
                     profile.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppColors.heading,
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
@@ -1082,7 +1082,7 @@ class _DoctorProfileCard extends StatelessWidget {
                     profile.designation ?? 'Doctor',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: AppColors.textSecondary,
                       fontSize: 11,
                     ),
@@ -1093,7 +1093,7 @@ class _DoctorProfileCard extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 15),
-        const Divider(height: 1, color: AppColors.border),
+        Divider(height: 1, color: AppColors.border),
         const SizedBox(height: 13),
         _ProfileDetail(
           icon: Icons.local_hospital_outlined,
@@ -1139,7 +1139,7 @@ class _ProfileDetail extends StatelessWidget {
           width: 82,
           child: Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.textSecondary,
               fontSize: 11,
             ),
@@ -1151,7 +1151,7 @@ class _ProfileDetail extends StatelessWidget {
             value,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               color: AppColors.textPrimary,
               fontSize: 11,
               fontWeight: FontWeight.w600,
