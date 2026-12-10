@@ -2,11 +2,13 @@ import 'package:dio/dio.dart';
 
 import '../../../../core/api/api_client.dart';
 import '../../../../core/api/api_endpoints.dart';
+import '../../../../core/error/api_exception.dart';
 import '../models/login_response_model.dart';
 
 /// Abstract data source for authentication API calls.
 abstract class AuthRemoteDataSource {
   Future<LoginResponseModel> login(String username, String password);
+  Future<LoginResponseModel> refreshToken(String refreshToken);
   Future<void> logout();
 }
 
@@ -27,6 +29,8 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
       return LoginResponseModel.fromJson(
         response.data as Map<String, dynamic>,
       );
+    } on ApiException catch (e) {
+      throw Exception(e.message);
     } on DioException catch (e) {
       final data = e.response?.data;
       final message = (data is Map && data['message'] is String)
@@ -34,6 +38,17 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
           : 'Unable to connect to server. Please try again.';
       throw Exception(message);
     }
+  }
+
+  @override
+  Future<LoginResponseModel> refreshToken(String refreshToken) async {
+    final response = await _apiClient.post(
+      ApiEndpoints.refreshToken,
+      data: {'refreshToken': refreshToken},
+    );
+    return LoginResponseModel.fromJson(
+      response.data as Map<String, dynamic>,
+    );
   }
 
   @override

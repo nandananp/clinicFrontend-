@@ -39,6 +39,7 @@ void main() {
         await tester.pump();
 
         expect(find.text('Blood group: O+'), findsOneWidget);
+        expect(find.text('Treatment plan'), findsNothing);
         expect(tester.takeException(), isNull);
 
         for (var medicineCount = 2; medicineCount <= 10; medicineCount++) {

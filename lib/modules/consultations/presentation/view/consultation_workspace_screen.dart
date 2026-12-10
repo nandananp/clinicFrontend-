@@ -1,18 +1,22 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/navigation/app_pages.dart';
 import '../../../../core/api/api_endpoints.dart';
 import '../../../../core/api/api_providers.dart';
+import '../../../../core/constants/app_constants.dart';
 import '../../../../core/error/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_toast.dart';
 import '../../../dashboard/presentation/presenter/dashboard_presenter.dart';
 import '../../../patients/domain/entities/patient_directory_entry.dart';
+import '../../../patients/presentation/presenter/patient_directory_presenter.dart';
+import '../../domain/entities/consultation_submission.dart';
+import '../providers/consultation_provider.dart';
 
 class ConsultationWorkspaceScreen extends ConsumerStatefulWidget {
   final String patientId;
@@ -45,7 +49,6 @@ class _ConsultationWorkspaceScreenState
   final _symptomsController = TextEditingController();
   final _notesController = TextEditingController();
   final _diagnosisController = TextEditingController();
-  final _planController = TextEditingController();
   final _bloodPressureController = TextEditingController();
   final _temperatureController = TextEditingController();
   final _pulseController = TextEditingController();
@@ -53,15 +56,20 @@ class _ConsultationWorkspaceScreenState
   final _allergiesController = TextEditingController();
   final _conditionsController = TextEditingController();
   final List<_MedicineFormEntry> _medicineForms = [_MedicineFormEntry()];
+
   final ScrollController _leftPanelScrollController = ScrollController();
   final ScrollController _rightPanelScrollController = ScrollController();
-  final ScrollController _mobileScrollController = ScrollController();
+  final ScrollController _pageScrollController = ScrollController();
+
   Timer? _consultationTimer;
   final Stopwatch _consultationStopwatch = Stopwatch();
   Duration _elapsedConsultationTime = Duration.zero;
   bool _consultationStarted = false;
   bool _isSubmitting = false;
   String? _bloodGroup;
+  String? _session;
+  int? _tokenNumber;
+
   final FocusNode _arrowNavigationNode = FocusNode(
     debugLabel: 'Consultation fields',
   );
@@ -70,16 +78,22 @@ class _ConsultationWorkspaceScreenState
   void initState() {
     super.initState();
     _bloodGroup = widget.patient?.bloodGroup;
+    _session = widget.patient?.session;
+    _tokenNumber = widget.patient?.tokenNumber;
     HardwareKeyboard.instance.addHandler(_handleArrowNavigation);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _startConsultation();
-      _loadPatientBloodGroup();
+      _loadPatientDetails();
     });
   }
 
-  Future<void> _loadPatientBloodGroup() async {
-    if (_bloodGroup?.trim().isNotEmpty == true) return;
+  Future<void> _loadPatientDetails() async {
+    if (_bloodGroup?.trim().isNotEmpty == true &&
+        _session?.trim().isNotEmpty == true &&
+        _tokenNumber != null) {
+      return;
+    }
     try {
       var clinicId = ref
           .read(doctorProfilePresenterProvider)
@@ -100,12 +114,33 @@ class _ConsultationWorkspaceScreenState
           .get(
             ApiEndpoints.patientDetailsForClinic(clinicId, widget.patientId),
           );
-      final bloodGroup = _findBloodGroup(response.data);
-      if (mounted && bloodGroup != null && bloodGroup.isNotEmpty) {
-        setState(() => _bloodGroup = bloodGroup);
+      final data = response.data;
+      final bloodGroup = _findBloodGroup(data);
+      String? session;
+      int? tokenNumber;
+      if (data is Map) {
+        final currentConsultation = data['currentConsultation'];
+        if (currentConsultation is Map) {
+          final rawSession = currentConsultation['session']?.toString().trim();
+          if (rawSession != null && rawSession.isNotEmpty) {
+            session = rawSession;
+          }
+          tokenNumber = int.tryParse(
+            currentConsultation['tokenNumber']?.toString() ?? '',
+          );
+        }
+      }
+      if (mounted) {
+        setState(() {
+          if (bloodGroup != null && bloodGroup.isNotEmpty) {
+            _bloodGroup = bloodGroup;
+          }
+          _session ??= session;
+          _tokenNumber ??= tokenNumber;
+        });
       }
     } catch (_) {
-      // Keep the blood group supplied with the queue record when available.
+      // Keep the details supplied with the queue record when available.
     }
   }
 
@@ -151,7 +186,6 @@ class _ConsultationWorkspaceScreenState
     _symptomsController.dispose();
     _notesController.dispose();
     _diagnosisController.dispose();
-    _planController.dispose();
     _bloodPressureController.dispose();
     _temperatureController.dispose();
     _pulseController.dispose();
@@ -163,7 +197,7 @@ class _ConsultationWorkspaceScreenState
     }
     _leftPanelScrollController.dispose();
     _rightPanelScrollController.dispose();
-    _mobileScrollController.dispose();
+    _pageScrollController.dispose();
     _arrowNavigationNode.dispose();
     HardwareKeyboard.instance.removeHandler(_handleArrowNavigation);
     super.dispose();
@@ -201,6 +235,13 @@ class _ConsultationWorkspaceScreenState
           tooltip: 'Back to patients',
         ),
         title: const Text('Consultation'),
+        actions: [
+          if (_consultationStarted)
+            Padding(
+              padding: const EdgeInsets.only(right: 20),
+              child: _TimerBadge(elapsed: _elapsedConsultationTime),
+            ),
+        ],
       ),
       body: Focus(
         focusNode: _arrowNavigationNode,
@@ -235,156 +276,10 @@ class _ConsultationWorkspaceScreenState
             },
             child: LayoutBuilder(
               builder: (context, constraints) {
-                if (constraints.maxWidth >= 768) {
-                  return _buildSinglePageWorkspace(context);
+                if (constraints.maxWidth >= AppConstants.desktopBreakpoint) {
+                  return _buildDesktopWorkspace(context);
                 }
-                return SingleChildScrollView(
-                  controller: _mobileScrollController,
-                  padding: const EdgeInsets.all(24),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1000),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const _SubmissionBanner(),
-                          const SizedBox(height: 18),
-                          _ConsultationSection(
-                            title: 'Encounter details',
-                            description:
-                                'Patient selected from the clinic directory.',
-                            children: [
-                              InputDecorator(
-                                decoration: const InputDecoration(
-                                  labelText: 'Patient',
-                                  prefixIcon: Icon(
-                                    Icons.person_outline_rounded,
-                                  ),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      widget.patient?.name ?? 'Patient details',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      [
-                                        if (widget.patient?.patientNumber !=
-                                            null)
-                                          'No. ${widget.patient!.patientNumber}',
-                                        if (widget.patient?.contactNumber !=
-                                            null)
-                                          widget.patient!.contactNumber!,
-                                        if (widget.patient == null)
-                                          widget.patientId,
-                                      ].join(', '),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.bodySmall,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          _ConsultationSection(
-                            title: 'Allergies and conditions',
-                            description:
-                                'Record known patient allergies and conditions.',
-                            children: [
-                              _input(
-                                _allergiesController,
-                                'Allergies',
-                                lines: 2,
-                              ),
-                              _input(
-                                _conditionsController,
-                                'Conditions',
-                                lines: 2,
-                              ),
-                              _HistoryPlaceholder(
-                                icon: Icons.history_rounded,
-                                title: 'Consultation history unavailable',
-                                message:
-                                    'Historical visits will appear here when the patient history API is available.',
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          _ConsultationSection(
-                            title: 'Vitals',
-                            description:
-                                'Optional measurements recorded by the clinician.',
-                            children: [
-                              _formRow([
-                                _input(
-                                  _bloodPressureController,
-                                  'Blood pressure',
-                                ),
-                                _input(_temperatureController, 'Temperature'),
-                                _input(_pulseController, 'Pulse'),
-                                _input(_weightController, 'Weight'),
-                              ]),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          _ConsultationSection(
-                            title: 'Clinical notes',
-                            description:
-                                'Enter clinician-authored details for this encounter.',
-                            children: [
-                              _input(
-                                _symptomsController,
-                                'Presenting symptoms',
-                                lines: 3,
-                              ),
-                              _input(
-                                _notesController,
-                                'Examination and clinical notes',
-                                lines: 5,
-                              ),
-                              _input(
-                                _diagnosisController,
-                                'Diagnosis',
-                                lines: 2,
-                              ),
-                              _input(
-                                _planController,
-                                'Treatment plan',
-                                lines: 3,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          _ConsultationSection(
-                            title: 'Prescription',
-                            description:
-                                'Record prescribed medicines for this visit.',
-                            children: [
-                              _ConsultationTimerCard(
-                                elapsed: _elapsedConsultationTime,
-                              ),
-                              _prescriptionEntryForm(
-                                scrollController: _mobileScrollController,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 20),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: _consultationActions(),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
+                return _buildSingleColumnWorkspace(context);
               },
             ),
           ),
@@ -393,168 +288,223 @@ class _ConsultationWorkspaceScreenState
     );
   }
 
-  Widget _buildSinglePageWorkspace(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
-      child: Column(
-        children: [
-          _PatientWorkspaceHeader(
-            patient: widget.patient,
-            patientId: widget.patientId,
-            session: widget.patient?.session,
-            tokenNumber: widget.patient?.tokenNumber,
-            bloodGroup: _bloodGroup,
-          ),
-          const SizedBox(height: 10),
-          Expanded(
-            child: Row(
-              spacing: 12,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: _WorkspacePanel(
-                    title: 'Vitals & history',
-                    trailing: Icon(
-                      Icons.monitor_heart_outlined,
-                      color: AppColors.primary,
-                      size: 18,
+  Widget _buildDesktopWorkspace(BuildContext context) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1400),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
+          child: Column(
+            children: [
+              _PatientSummaryHeader(
+                patient: widget.patient,
+                patientId: widget.patientId,
+                session: _session,
+                tokenNumber: _tokenNumber,
+                bloodGroup: _bloodGroup,
+              ),
+              const SizedBox(height: 18),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      flex: 4,
+                      child: SingleChildScrollView(
+                        controller: _leftPanelScrollController,
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: Column(
+                          children: [
+                            _vitalsSection(),
+                            const SizedBox(height: 18),
+                            _allergiesAndConditionsSection(),
+                            const SizedBox(height: 18),
+                            _historySection(),
+                          ],
+                        ),
+                      ),
                     ),
-                    scrollController: _leftPanelScrollController,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _compactGrid([
-                          _compactInput(
-                            _bloodPressureController,
-                            'Blood pressure',
-                          ),
-                          _compactInput(_pulseController, 'Pulse'),
-                          _compactInput(_temperatureController, 'Temperature'),
-                          _compactInput(_weightController, 'Weight'),
-                        ]),
-                        const SizedBox(height: 4),
-                        Text(
-                          'ALLERGIES & CONDITIONS',
-                          style: TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: .6,
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                        _compactGrid([
-                          _compactInput(_allergiesController, 'Allergies'),
-                          _compactInput(_conditionsController, 'Conditions'),
-                        ]),
-                        const SizedBox(height: 8),
-                        const Divider(height: 12),
-                        Text(
-                          'PRESCRIPTION HISTORY',
-                          style: TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: .6,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        const _CompactHistoryLine(
-                          icon: Icons.medication_outlined,
-                          title: 'Previous prescriptions',
-                          message: 'History will appear here when connected.',
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Expanded(
-                  flex: 7,
-                  child: _WorkspacePanel(
-                    title: 'Consultation note',
-                    trailing: _consultationStarted
-                        ? _CompactTimer(elapsed: _elapsedConsultationTime)
-                        : null,
-                    scrollController: _rightPanelScrollController,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _compactInput(
-                          _symptomsController,
-                          'Chief complaints / presenting symptoms',
-                          lines: 1,
-                        ),
-                        _compactInput(
-                          _notesController,
-                          'Consultation note',
-                          lines: 2,
-                        ),
-                        _compactGrid([
-                          _compactInput(_diagnosisController, 'Diagnosis'),
-                          _compactInput(
-                            _planController,
-                            'Treatment plan',
-                            lines: 2,
-                          ),
-                        ]),
-                        Padding(
-                          padding: EdgeInsets.only(top: 1, bottom: 4),
-                          child: Text(
-                            'PRESCRIPTION',
-                            style: TextStyle(
-                              color: AppColors.heading,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: .8,
+                    const SizedBox(width: 20),
+                    Expanded(
+                      flex: 6,
+                      child: SingleChildScrollView(
+                        controller: _rightPanelScrollController,
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _clinicalNotesSection(),
+                            const SizedBox(height: 18),
+                            _prescriptionSection(
+                              scrollController: _rightPanelScrollController,
                             ),
-                          ),
+                            const SizedBox(height: 20),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: _consultationActions(),
+                            ),
+                          ],
                         ),
-                        _prescriptionEntryForm(
-                          compact: true,
-                          scrollController: _rightPanelScrollController,
-                        ),
-                        const SizedBox(height: 16),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: _consultationActions(),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _compactGrid(List<Widget> fields) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final fieldWidth = (constraints.maxWidth - 8) / 2;
-        return Wrap(
-          spacing: 8,
-          children: fields
-              .map((field) => SizedBox(width: fieldWidth, child: field))
-              .toList(),
-        );
-      },
+  Widget _buildSingleColumnWorkspace(BuildContext context) {
+    return SingleChildScrollView(
+      controller: _pageScrollController,
+      padding: const EdgeInsets.all(24),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 920),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _PatientSummaryHeader(
+                patient: widget.patient,
+                patientId: widget.patientId,
+                session: _session,
+                tokenNumber: _tokenNumber,
+                bloodGroup: _bloodGroup,
+              ),
+              const SizedBox(height: 18),
+              _vitalsSection(),
+              const SizedBox(height: 18),
+              _allergiesAndConditionsSection(),
+              const SizedBox(height: 18),
+              _clinicalNotesSection(),
+              const SizedBox(height: 18),
+              _prescriptionSection(scrollController: _pageScrollController),
+              const SizedBox(height: 18),
+              _historySection(),
+              const SizedBox(height: 24),
+              Align(
+                alignment: Alignment.centerRight,
+                child: _consultationActions(),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _prescriptionEntryForm({
-    bool compact = false,
-    required ScrollController scrollController,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _vitalsSection() {
+    return _FormSection(
+      title: 'Vitals',
+      subtitle: 'Optional measurements recorded during examination.',
+      children: [
+        _FormRow(
+          children: [
+            _textField(
+              controller: _bloodPressureController,
+              label: 'Blood pressure',
+              hint: 'e.g. 120/80 mmHg',
+            ),
+            _textField(
+              controller: _pulseController,
+              label: 'Pulse',
+              hint: 'e.g. 72 bpm',
+            ),
+          ],
+        ),
+        _FormRow(
+          children: [
+            _textField(
+              controller: _temperatureController,
+              label: 'Temperature',
+              hint: 'e.g. 37 °C',
+            ),
+            _textField(
+              controller: _weightController,
+              label: 'Weight',
+              hint: 'e.g. 68 kg',
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _allergiesAndConditionsSection() {
+    return _FormSection(
+      title: 'Allergies & conditions',
+      subtitle: 'Known allergies and ongoing medical conditions.',
+      children: [
+        _textField(
+          controller: _allergiesController,
+          label: 'Allergies',
+          hint: 'e.g. Penicillin, Dust (separate multiple with commas)',
+          lines: 2,
+        ),
+        _textField(
+          controller: _conditionsController,
+          label: 'Conditions',
+          hint: 'e.g. Hypertension, Type 2 Diabetes',
+          lines: 2,
+        ),
+      ],
+    );
+  }
+
+  Widget _historySection() {
+    return _FormSection(
+      title: 'Prescription history',
+      subtitle: 'Previous prescriptions for this patient.',
+      children: const [
+        _HistoryPlaceholder(
+          icon: Icons.medication_outlined,
+          title: 'No previous prescriptions loaded',
+          message:
+              'Historical prescriptions will appear here when connected.',
+        ),
+      ],
+    );
+  }
+
+  Widget _clinicalNotesSection() {
+    return _FormSection(
+      title: 'Clinical notes',
+      subtitle: 'Enter symptoms, examination findings, and diagnosis.',
+      children: [
+        _textField(
+          controller: _symptomsController,
+          label: 'Presenting symptoms',
+          hint: 'Describe primary complaints and onset',
+          requiredField: true,
+          lines: 2,
+        ),
+        _textField(
+          controller: _notesController,
+          label: 'Examination & clinical notes',
+          hint: 'Record clinical observations and findings',
+          lines: 3,
+        ),
+        _textField(
+          controller: _diagnosisController,
+          label: 'Diagnosis',
+          hint: 'Enter clinical assessment or diagnosis',
+          requiredField: true,
+          lines: 2,
+        ),
+      ],
+    );
+  }
+
+  Widget _prescriptionSection({required ScrollController scrollController}) {
+    return _FormSection(
+      title: 'Prescription',
+      subtitle: 'Add prescribed medicines and dosage instructions.',
       children: [
         for (var index = 0; index < _medicineForms.length; index++)
-          _medicineEditor(_medicineForms[index], index, compact: compact),
-        const SizedBox(height: 8),
+          _medicineEditor(_medicineForms[index], index),
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
@@ -563,11 +513,6 @@ class _ConsultationWorkspaceScreenState
                 : () => _addMedicine(scrollController),
             icon: const Icon(Icons.add_rounded, size: 18),
             label: const Text('Add more medicines'),
-            style: OutlinedButton.styleFrom(
-              visualDensity: compact
-                  ? VisualDensity.compact
-                  : VisualDensity.standard,
-            ),
           ),
         ),
       ],
@@ -592,22 +537,15 @@ class _ConsultationWorkspaceScreenState
     medicine.dispose();
   }
 
-  Widget _medicineEditor(
-    _MedicineFormEntry medicine,
-    int index, {
-    required bool compact,
-  }) {
+  Widget _medicineEditor(_MedicineFormEntry medicine, int index) {
     return Container(
       key: medicine.key,
       width: double.infinity,
-      margin: const EdgeInsets.only(top: 8),
-      padding: EdgeInsets.all(compact ? 9 : 14),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.primarySurface.withValues(alpha: .45),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: AppColors.primaryLight.withValues(alpha: .45),
-        ),
+        color: AppColors.grey50,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -619,8 +557,8 @@ class _ConsultationWorkspaceScreenState
                   'Medicine ${index + 1}',
                   style: TextStyle(
                     color: AppColors.heading,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -628,28 +566,59 @@ class _ConsultationWorkspaceScreenState
                 IconButton(
                   onPressed: () => _removeMedicine(medicine),
                   tooltip: 'Remove medicine ${index + 1}',
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                  icon: const Icon(Icons.delete_outline_rounded, size: 20),
                 ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 14),
           Form(
             key: medicine.formKey,
             autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _compactGrid([
-                  _compactFormInput(medicine.medication, 'Medication name'),
-                  _compactInput(medicine.strength, 'Strength'),
-                  _compactFormInput(medicine.dose, 'Dose'),
-                  _routeDropdown(medicine),
-                ]),
+                _FormRow(
+                  children: [
+                    _validatedTextField(
+                      controller: medicine.medication,
+                      label: 'Medication name',
+                      hint: 'e.g. Paracetamol',
+                    ),
+                    _textField(
+                      controller: medicine.strength,
+                      label: 'Strength',
+                      hint: 'e.g. 500 mg',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                _FormRow(
+                  children: [
+                    _validatedTextField(
+                      controller: medicine.dose,
+                      label: 'Dose',
+                      hint: 'e.g. 1 tablet',
+                    ),
+                    _routeDropdown(medicine),
+                  ],
+                ),
+                const SizedBox(height: 16),
                 _frequencySelector(medicine),
-                _compactGrid([
-                  _compactInput(medicine.duration, 'Duration'),
-                  _compactInput(medicine.instructions, 'Instructions'),
-                ]),
+                const SizedBox(height: 16),
+                _FormRow(
+                  children: [
+                    _textField(
+                      controller: medicine.duration,
+                      label: 'Duration',
+                      hint: 'e.g. 5 days',
+                    ),
+                    _textField(
+                      controller: medicine.instructions,
+                      label: 'Instructions',
+                      hint: 'e.g. After food',
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -665,152 +634,125 @@ class _ConsultationWorkspaceScreenState
       ('NIGHT', 'Night', Icons.nightlight_round, Color(0xFF6875B7)),
     ];
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 6,
-            runSpacing: 2,
-            children: [
-              Text(
-                'Frequency *',
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              _fieldHelpIcon('Frequency'),
-              for (final choice in choices)
-                Tooltip(
-                  message: _frequencyHelp(choice.$1),
-                  child: FilterChip(
-                    selected: medicine.frequencyTimes.contains(choice.$1),
-                    onSelected: !_consultationStarted
-                        ? null
-                        : (selected) {
-                            setState(() {
-                              if (selected) {
-                                medicine.frequencyTimes.add(choice.$1);
-                              } else {
-                                medicine.frequencyTimes.remove(choice.$1);
-                              }
-                              medicine.showFrequencyError = false;
-                            });
-                          },
-                    avatar: Icon(choice.$3, size: 15, color: choice.$4),
-                    label: Text(choice.$2),
-                    selectedColor: AppColors.primarySurface,
-                    backgroundColor: AppColors.surface,
-                    side: BorderSide(
-                      color: medicine.frequencyTimes.contains(choice.$1)
-                          ? AppColors.primary
-                          : AppColors.border,
-                    ),
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 3),
-                    labelStyle: const TextStyle(fontSize: 10),
-                  ),
-                ),
-            ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Frequency *',
+          style: TextStyle(
+            color: AppColors.textSecondary,
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
           ),
-          if (medicine.showFrequencyError)
-            Padding(
-              padding: EdgeInsets.only(left: 4, top: 2),
-              child: Text(
-                'Select at least one time of day.',
-                style: TextStyle(color: AppColors.error, fontSize: 10),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            for (final choice in choices)
+              FilterChip(
+                selected: medicine.frequencyTimes.contains(choice.$1),
+                onSelected: !_consultationStarted
+                    ? null
+                    : (selected) {
+                        setState(() {
+                          if (selected) {
+                            medicine.frequencyTimes.add(choice.$1);
+                          } else {
+                            medicine.frequencyTimes.remove(choice.$1);
+                          }
+                          medicine.showFrequencyError = false;
+                        });
+                      },
+                avatar: Icon(choice.$3, size: 17, color: choice.$4),
+                label: Text(choice.$2),
+                selectedColor: AppColors.primarySurface,
+                backgroundColor: AppColors.surface,
+                side: BorderSide(
+                  color: medicine.frequencyTimes.contains(choice.$1)
+                      ? AppColors.primary
+                      : AppColors.border,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
               ),
+          ],
+        ),
+        if (medicine.showFrequencyError)
+          Padding(
+            padding: const EdgeInsets.only(left: 4, top: 6),
+            child: Text(
+              'Select at least one time of day.',
+              style: TextStyle(color: AppColors.error, fontSize: 12),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 
   Widget _routeDropdown(_MedicineFormEntry medicine) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: DropdownButtonFormField<String>(
-        key: ValueKey(medicine.selectedRoute),
-        initialValue: medicine.selectedRoute,
-        isExpanded: true,
-        decoration: InputDecoration(
-          labelText: 'Route *',
-          hintText: 'Select route',
-          prefixIcon: Icon(Icons.medical_services_outlined, size: 18),
-          suffixIcon: _fieldHelpIcon('Route'),
-          isDense: true,
-          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        ),
-        hint: const Text('Select route'),
-        items: _medicationRoutes
-            .map(
-              (route) => DropdownMenuItem<String>(
-                value: route,
-                child: Text(route, overflow: TextOverflow.ellipsis),
-              ),
-            )
-            .toList(),
-        validator: (value) =>
-            value == null ? 'Select a medication route.' : null,
-        onChanged: (value) => setState(() => medicine.selectedRoute = value),
+    return DropdownButtonFormField<String>(
+      key: ValueKey(medicine.selectedRoute),
+      initialValue: medicine.selectedRoute,
+      isExpanded: true,
+      decoration: const InputDecoration(
+        labelText: 'Route *',
+        hintText: 'Select route',
       ),
+      hint: const Text('Select route'),
+      items: _medicationRoutes
+          .map(
+            (route) => DropdownMenuItem<String>(
+              value: route,
+              child: Text(route, overflow: TextOverflow.ellipsis),
+            ),
+          )
+          .toList(),
+      validator: (value) =>
+          value == null ? 'Select a medication route.' : null,
+      onChanged: (value) => setState(() => medicine.selectedRoute = value),
     );
   }
 
-  Widget _compactInput(
-    TextEditingController controller,
-    String label, {
+  Widget _textField({
+    required TextEditingController controller,
+    required String label,
+    String? hint,
+    bool requiredField = false,
     int lines = 1,
-    bool enabled = true,
   }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: TextField(
-        controller: controller,
-        enabled: enabled,
-        minLines: lines,
-        maxLines: lines,
-        decoration: InputDecoration(
-          labelText: label,
-          suffixIcon: _fieldHelpIcon(label),
-          isDense: true,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 10,
-            vertical: 8,
-          ),
-        ),
+    return TextField(
+      controller: controller,
+      minLines: lines,
+      maxLines: lines,
+      decoration: InputDecoration(
+        labelText: requiredField ? '$label *' : label,
+        hintText: hint,
+        alignLabelWithHint: lines > 1,
       ),
     );
   }
 
-  Widget _compactFormInput(
-    TextEditingController controller,
-    String label, {
+  Widget _validatedTextField({
+    required TextEditingController controller,
+    required String label,
+    String? hint,
     bool required = true,
   }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: TextFormField(
-        controller: controller,
-        decoration: InputDecoration(
-          labelText: required ? '$label *' : label,
-          suffixIcon: _fieldHelpIcon(label),
-          isDense: true,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 10,
-            vertical: 8,
-          ),
-        ),
-        validator: required
-            ? (value) => value == null || value.trim().isEmpty
-                  ? '$label is required.'
-                  : null
-            : null,
+    return TextFormField(
+      controller: controller,
+      decoration: InputDecoration(
+        labelText: required ? '$label *' : label,
+        hintText: hint,
       ),
+      validator: required
+          ? (value) => value == null || value.trim().isEmpty
+                ? '$label is required.'
+                : null
+          : null,
     );
   }
 
@@ -818,13 +760,12 @@ class _ConsultationWorkspaceScreenState
     return Wrap(
       alignment: WrapAlignment.end,
       spacing: 12,
-      runSpacing: 8,
+      runSpacing: 12,
       children: [
         OutlinedButton(
           onPressed: _isSubmitting ? null : _cancelConsultation,
           child: const Text('Cancel consultation'),
         ),
-        const SizedBox(width: 12),
         FilledButton.icon(
           onPressed: _consultationStarted && !_isSubmitting
               ? _submitConsultation
@@ -833,39 +774,18 @@ class _ConsultationWorkspaceScreenState
               ? const SizedBox(
                   width: 17,
                   height: 17,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
                 )
               : const Icon(Icons.check_rounded, size: 18),
           label: Text(_isSubmitting ? 'Submitting...' : 'Submit consultation'),
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+          ),
         ),
       ],
-    );
-  }
-
-  Widget _formRow(List<Widget> children) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < 700;
-        if (compact) {
-          return Column(
-            children: [
-              for (var index = 0; index < children.length; index++) ...[
-                if (index > 0) const SizedBox(height: 14),
-                children[index],
-              ],
-            ],
-          );
-        }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (var index = 0; index < children.length; index++) ...[
-              if (index > 0) const SizedBox(width: 14),
-              Expanded(child: children[index]),
-            ],
-          ],
-        );
-      },
     );
   }
 
@@ -920,7 +840,9 @@ class _ConsultationWorkspaceScreenState
       );
       return;
     }
-    final prescriptions = <Map<String, dynamic>>[];
+    final doctorName =
+        ref.read(doctorProfilePresenterProvider).asData?.value?.name;
+    final medications = <ConsultationMedication>[];
     for (final medicine in _medicineForms) {
       final hasMedicationDetails =
           [
@@ -945,42 +867,60 @@ class _ConsultationWorkspaceScreenState
         );
         return;
       }
-      prescriptions.add({
-        'medication': medicine.medication.text.trim(),
-        'strength': medicine.strength.text.trim(),
-        'dose': medicine.dose.text.trim(),
-        'route': medicine.selectedRoute,
-        'frequencyTimes': medicine.frequencyTimes.toList(),
-        'duration': medicine.duration.text.trim(),
-        'instructions': medicine.instructions.text.trim(),
-      });
+      final strength = medicine.strength.text.trim();
+      final dose = medicine.dose.text.trim();
+      final dosage = [
+        if (dose.isNotEmpty) dose,
+        if (strength.isNotEmpty) strength,
+      ].join(' • ');
+      final frequency = const ['MORNING', 'AFTERNOON', 'NIGHT']
+          .where(medicine.frequencyTimes.contains)
+          .join(', ');
+      final duration = medicine.duration.text.trim();
+      final instructions = medicine.instructions.text.trim();
+
+      medications.add(
+        ConsultationMedication(
+          medicationName: medicine.medication.text.trim(),
+          dosage: dosage.isNotEmpty ? dosage : null,
+          route: medicine.selectedRoute,
+          frequency: frequency.isNotEmpty ? frequency : null,
+          startDate: _todayDateOnly(),
+          prescribedBy: doctorName,
+          status: 'ACTIVE',
+          instructions: instructions.isNotEmpty ? instructions : null,
+          notes: duration.isNotEmpty ? 'Duration: $duration' : null,
+        ),
+      );
     }
 
     setState(() => _isSubmitting = true);
     final durationSeconds = _consultationStopwatch.elapsed.inSeconds;
+    final allergies = _allergiesController.text
+        .split(RegExp(r'[,;\n]+'))
+        .map((item) => item.trim())
+        .where((item) => item.isNotEmpty)
+        .map(
+          (allergen) => ConsultationAllergy(
+            allergen: allergen,
+            status: 'ACTIVE',
+          ),
+        )
+        .toList(growable: false);
+    final submission = ConsultationSubmission(
+      patientId: widget.patientId,
+      session: _session ?? widget.patient?.session,
+      tokenNumber: _tokenNumber ?? widget.patient?.tokenNumber,
+      consultation: ConsultationDetails(
+        timeTaken: _formatDuration(Duration(seconds: durationSeconds)),
+        consultationNote: _buildConsultationNote(),
+      ),
+      medications: medications,
+      allergies: allergies,
+    );
     try {
-      await ref
-          .read(apiClientProvider)
-          .post(
-            ApiEndpoints.consultations,
-            data: {
-              'patientId': widget.patientId,
-              'symptoms': _symptomsController.text.trim(),
-              'clinicalNotes': _notesController.text.trim(),
-              'diagnosis': _diagnosisController.text.trim(),
-              'treatmentPlan': _planController.text.trim(),
-              'allergies': _allergiesController.text.trim(),
-              'conditions': _conditionsController.text.trim(),
-              'vitals': {
-                'bloodPressure': _bloodPressureController.text.trim(),
-                'temperature': _temperatureController.text.trim(),
-                'pulse': _pulseController.text.trim(),
-                'weight': _weightController.text.trim(),
-              },
-              'prescriptions': prescriptions,
-              'durationSeconds': durationSeconds,
-            },
-          );
+      await ref.read(consultationRepositoryProvider).saveConsultation(submission);
+      ref.invalidate(patientDirectoryPresenterProvider);
       if (!mounted) return;
       _consultationTimer?.cancel();
       _consultationStopwatch.stop();
@@ -1005,77 +945,43 @@ class _ConsultationWorkspaceScreenState
     }
   }
 
-  Widget _input(
-    TextEditingController controller,
-    String label, {
-    int lines = 1,
-    bool enabled = true,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: TextField(
-        controller: controller,
-        enabled: enabled,
-        minLines: lines,
-        maxLines: lines,
-        decoration: InputDecoration(
-          labelText: label,
-          suffixIcon: _fieldHelpIcon(label),
-        ),
-      ),
-    );
+  String _buildConsultationNote() {
+    final sections = <String>[];
+    void addSection(String label, String value) {
+      final trimmed = value.trim();
+      if (trimmed.isNotEmpty) {
+        sections.add('$label: $trimmed');
+      }
+    }
+
+    addSection('Symptoms', _symptomsController.text);
+    addSection('Clinical Notes', _notesController.text);
+    addSection('Diagnosis', _diagnosisController.text);
+    addSection('Conditions', _conditionsController.text);
+
+    final vitals = <String>[
+      if (_bloodPressureController.text.trim().isNotEmpty)
+        'BP ${_bloodPressureController.text.trim()}',
+      if (_pulseController.text.trim().isNotEmpty)
+        'Pulse ${_pulseController.text.trim()}',
+      if (_temperatureController.text.trim().isNotEmpty)
+        'Temp ${_temperatureController.text.trim()}',
+      if (_weightController.text.trim().isNotEmpty)
+        'Weight ${_weightController.text.trim()}',
+    ];
+    if (vitals.isNotEmpty) {
+      sections.add('Vitals: ${vitals.join(', ')}');
+    }
+    return sections.join('\n');
+  }
+
+  String _todayDateOnly() {
+    final now = DateTime.now();
+    final month = now.month.toString().padLeft(2, '0');
+    final day = now.day.toString().padLeft(2, '0');
+    return '${now.year}-$month-$day';
   }
 }
-
-Widget _fieldHelpIcon(String label) => Tooltip(
-  message: _fieldHelp(label),
-  child: const Icon(Icons.info_outline_rounded, size: 17),
-);
-
-String _fieldHelp(String label) {
-  final normalized = label.toLowerCase().replaceAll('*', '').trim();
-  return switch (normalized) {
-    'blood pressure' =>
-      'Record the patient’s systolic and diastolic blood pressure, for example 120/80 mmHg.',
-    'pulse' => 'Record the patient’s heart rate in beats per minute (bpm).',
-    'temperature' =>
-      'Record the patient’s body temperature and its unit, such as 37 °C.',
-    'weight' => 'Record the patient’s current weight, including the unit.',
-    'allergies' =>
-      'List known allergies and the substances or medicines that cause a reaction.',
-    'conditions' => 'List relevant existing or long-term medical conditions.',
-    'presenting symptoms' =>
-      'Describe the symptoms that brought the patient in, including when they started.',
-    'examination and clinical notes' =>
-      'Record relevant examination findings and other observations from this visit.',
-    'diagnosis' =>
-      'Enter the condition or clinical assessment identified during this consultation.',
-    'treatment plan' =>
-      'Describe the planned treatment, advice, and any follow-up care.',
-    'medication name' =>
-      'Enter the name of the medicine prescribed to the patient.',
-    'strength' =>
-      'Enter the amount of active medicine in each unit, such as 500 mg per tablet.',
-    'dose' => 'Enter how much medicine the patient should take each time.',
-    'route' =>
-      'Choose how the medicine should be given, such as by mouth or applied to skin.',
-    'frequency' =>
-      'Choose the time or times of day the patient should take the medicine.',
-    'duration' =>
-      'Enter how long the patient should use the medicine, such as 5 days.',
-    'instructions' => 'Add any extra directions for using this medicine.',
-    _ => 'Enter the $label for this consultation.',
-  };
-}
-
-String _frequencyHelp(String session) => switch (session) {
-  'MORNING' =>
-    'Select if the patient should take this medicine in the morning.',
-  'AFTERNOON' =>
-    'Select if the patient should take this medicine in the afternoon.',
-  'NIGHT' => 'Select if the patient should take this medicine at night.',
-  _ => 'Select the time of day for taking this medicine.',
-};
 
 class _MedicineFormEntry {
   final key = UniqueKey();
@@ -1098,108 +1004,98 @@ class _MedicineFormEntry {
   }
 }
 
-class _SubmissionBanner extends StatelessWidget {
-  const _SubmissionBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.primarySurface,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.info_outline_rounded, color: AppColors.primary, size: 19),
-          SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Start the consultation before entering prescriptions. Submit to save the encounter and recorded duration.',
-              style: TextStyle(
-                color: AppColors.heading,
-                fontSize: 12,
-                height: 1.5,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WorkspacePanel extends StatelessWidget {
+class _FormSection extends StatelessWidget {
   final String title;
-  final Widget child;
-  final Widget? trailing;
-  final ScrollController? scrollController;
+  final String subtitle;
+  final List<Widget> children;
 
-  const _WorkspacePanel({
+  const _FormSection({
     required this.title,
-    required this.child,
-    this.trailing,
-    this.scrollController,
+    required this.subtitle,
+    required this.children,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      width: double.infinity,
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.heading.withValues(alpha: .045),
-            blurRadius: 16,
-            offset: const Offset(0, 5),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    color: AppColors.heading,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              ?trailing,
-            ],
-          ),
-          const SizedBox(height: 12),
-          Expanded(
-            child: SingleChildScrollView(
-              controller: scrollController,
-              padding: const EdgeInsets.only(bottom: 16),
-              child: child,
+          Text(
+            title,
+            style: TextStyle(
+              color: AppColors.heading,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
             ),
           ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 18),
+          for (var index = 0; index < children.length; index++) ...[
+            if (index > 0) const SizedBox(height: 16),
+            children[index],
+          ],
         ],
       ),
     );
   }
 }
 
-class _PatientWorkspaceHeader extends StatelessWidget {
+class _FormRow extends StatelessWidget {
+  final List<Widget> children;
+
+  const _FormRow({required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 460) {
+          return Column(
+            children: [
+              for (var index = 0; index < children.length; index++) ...[
+                if (index > 0) const SizedBox(height: 16),
+                children[index],
+              ],
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var index = 0; index < children.length; index++) ...[
+              if (index > 0) const SizedBox(width: 16),
+              Expanded(child: children[index]),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _PatientSummaryHeader extends StatelessWidget {
   final PatientDirectoryEntry? patient;
   final String patientId;
   final String? session;
   final int? tokenNumber;
   final String? bloodGroup;
 
-  const _PatientWorkspaceHeader({
+  const _PatientSummaryHeader({
     required this.patient,
     required this.patientId,
     required this.session,
@@ -1214,73 +1110,101 @@ class _PatientWorkspaceHeader extends StatelessWidget {
       if (patient?.patientNumber != null) 'No. ${patient!.patientNumber}',
       if (patient?.contactNumber != null) patient!.contactNumber!,
       if (patient == null) patientId,
-    ].join(', ');
+    ].join(' • ');
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       decoration: BoxDecoration(
         color: AppColors.primarySurface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: AppColors.primaryLight.withValues(alpha: .35),
+        ),
       ),
-      child: Row(
+      child: Wrap(
+        spacing: 20,
+        runSpacing: 12,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        alignment: WrapAlignment.spaceBetween,
         children: [
-          CircleAvatar(
-            backgroundColor: AppColors.surface,
-            child: Icon(Icons.person_outline_rounded, color: AppColors.primary),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  patient?.name ?? 'Patient details',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.heading,
-                    fontWeight: FontWeight.w700,
-                  ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: AppColors.surface,
+                child: Icon(
+                  Icons.person_outline_rounded,
+                  color: AppColors.primary,
                 ),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 2,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      details,
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 11,
-                      ),
+              ),
+              const SizedBox(width: 14),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    patient?.name ?? 'Patient details',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.heading,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
                     ),
-                    if (displayBloodGroup != null &&
-                        displayBloodGroup.isNotEmpty)
-                      Tooltip(
-                        message: 'Blood group',
-                        child: Row(
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 14,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (details.isNotEmpty)
+                        Text(
+                          details,
+                          style: TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 13,
+                          ),
+                        ),
+                      if (displayBloodGroup != null &&
+                          displayBloodGroup.isNotEmpty)
+                        Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.bloodtype_outlined, size: 16, color: AppColors.error),
+                            Icon(
+                              Icons.bloodtype_outlined,
+                              size: 16,
+                              color: AppColors.error,
+                            ),
                             const SizedBox(width: 4),
-                            Text(displayBloodGroup, style: TextStyle(color: AppColors.heading, fontSize: 11, fontWeight: FontWeight.w700)),
+                            Text(
+                              'Blood group: $displayBloodGroup',
+                              style: TextStyle(
+                                color: AppColors.heading,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ],
                         ),
-                      ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+          if (session != null || tokenNumber != null)
+            Wrap(
+              spacing: 20,
+              runSpacing: 8,
+              children: [
+                if (session != null)
+                  _HeaderMeta(label: 'SESSION', value: session!),
+                if (tokenNumber != null)
+                  _HeaderMeta(label: 'TOKEN', value: '#$tokenNumber'),
               ],
             ),
-          ),
-          if (session != null || tokenNumber != null) ...[
-            const SizedBox(width: 18),
-            if (session != null) _HeaderMeta(label: 'SESSION', value: session!),
-            if (session != null && tokenNumber != null)
-              const SizedBox(width: 18),
-            if (tokenNumber != null)
-              _HeaderMeta(label: 'TOKEN', value: '#$tokenNumber'),
-          ],
         ],
       ),
     );
@@ -1302,16 +1226,17 @@ class _HeaderMeta extends StatelessWidget {
           label,
           style: TextStyle(
             color: AppColors.textSecondary,
-            fontSize: 9,
+            fontSize: 11,
             fontWeight: FontWeight.w700,
+            letterSpacing: .5,
           ),
         ),
-        const SizedBox(height: 3),
+        const SizedBox(height: 2),
         Text(
           value,
           style: TextStyle(
             color: AppColors.heading,
-            fontSize: 12,
+            fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -1320,20 +1245,34 @@ class _HeaderMeta extends StatelessWidget {
   }
 }
 
-class _CompactTimer extends StatelessWidget {
+class _TimerBadge extends StatelessWidget {
   final Duration elapsed;
 
-  const _CompactTimer({required this.elapsed});
+  const _TimerBadge({required this.elapsed});
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      _formatDuration(elapsed),
-      style: TextStyle(
-        color: AppColors.primaryDark,
-        fontFeatures: [FontFeature.tabularFigures()],
-        fontSize: 14,
-        fontWeight: FontWeight.w700,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.primarySurface,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.timer_outlined, size: 18, color: AppColors.primaryDark),
+          const SizedBox(width: 6),
+          Text(
+            _formatDuration(elapsed),
+            style: TextStyle(
+              color: AppColors.primaryDark,
+              fontFeatures: const [FontFeature.tabularFigures()],
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1344,51 +1283,6 @@ String _formatDuration(Duration elapsed) {
   final minutes = (elapsed.inMinutes % 60).toString().padLeft(2, '0');
   final seconds = (elapsed.inSeconds % 60).toString().padLeft(2, '0');
   return '$hours:$minutes:$seconds';
-}
-
-class _ConsultationTimerCard extends StatelessWidget {
-  final Duration elapsed;
-
-  const _ConsultationTimerCard({required this.elapsed});
-
-  @override
-  Widget build(BuildContext context) {
-    final hours = elapsed.inHours.toString().padLeft(2, '0');
-    final minutes = (elapsed.inMinutes % 60).toString().padLeft(2, '0');
-    final seconds = (elapsed.inSeconds % 60).toString().padLeft(2, '0');
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.primarySurface,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.timer_outlined, color: AppColors.primary),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Consultation in progress',
-              style: TextStyle(
-                color: AppColors.heading,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          Text(
-            '$hours:$minutes:$seconds',
-            style: TextStyle(
-              color: AppColors.primaryDark,
-              fontFeatures: [FontFeature.tabularFigures()],
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _HistoryPlaceholder extends StatelessWidget {
@@ -1406,7 +1300,7 @@ class _HistoryPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.grey50,
         borderRadius: BorderRadius.circular(12),
@@ -1415,8 +1309,8 @@ class _HistoryPlaceholder extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 19, color: AppColors.primary),
-          const SizedBox(width: 10),
+          Icon(icon, size: 20, color: AppColors.primary),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1425,7 +1319,7 @@ class _HistoryPlaceholder extends StatelessWidget {
                   title,
                   style: TextStyle(
                     color: AppColors.heading,
-                    fontSize: 12,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -1434,110 +1328,13 @@ class _HistoryPlaceholder extends StatelessWidget {
                   message,
                   style: TextStyle(
                     color: AppColors.textSecondary,
-                    fontSize: 11,
+                    fontSize: 12,
                     height: 1.45,
                   ),
                 ),
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CompactHistoryLine extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String message;
-
-  const _CompactHistoryLine({
-    required this.icon,
-    required this.title,
-    required this.message,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, color: AppColors.primary, size: 16),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: AppColors.heading,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              Text(
-                message,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 9,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ConsultationSection extends StatelessWidget {
-  final String title;
-  final String description;
-  final List<Widget> children;
-
-  const _ConsultationSection({
-    required this.title,
-    required this.description,
-    required this.children,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              color: AppColors.heading,
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            description,
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 11,
-            ),
-          ),
-          const SizedBox(height: 18),
-          ...children,
         ],
       ),
     );

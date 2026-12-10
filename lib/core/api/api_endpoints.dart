@@ -6,7 +6,7 @@ class ApiEndpoints {
   // ─── Authentication ───────────────────────────────────────────────
   static const String login = '/doctor/login';
   static const String logout = '/auth/logout';
-  static const String refreshToken = '/auth/refresh';
+  static const String refreshToken = '/doctor/refresh-token';
   static const String me = '/me';
   static const String myClinics = '/me/clinics';
 
@@ -23,6 +23,7 @@ class ApiEndpoints {
       '/patients/$id/consultations';
 
   // ─── Consultations ────────────────────────────────────────────────
+  static const String saveConsultation = '/doctor/consultation';
   static const String consultations = '/consultations';
   static String consultationById(String id) => '/consultations/$id';
   static String finalizeConsultation(String id) =>

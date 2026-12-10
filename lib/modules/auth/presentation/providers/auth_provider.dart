@@ -1,13 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/api/api_providers.dart';
-
+import '../../../../core/error/api_exception.dart';
 import '../../data/datasources/auth_remote_datasource.dart';
 import '../../data/repositories/auth_repository_impl.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../../domain/usecases/login_usecase.dart';
 import '../state/auth_state.dart';
-import '../../../../core/error/api_exception.dart';
+
 // ─── Dependency Providers ─────────────────────────────────────────────
 
 /// Provides the actual authentication remote data source.
@@ -42,6 +42,14 @@ class AuthNotifier extends Notifier<AuthState> {
   AuthState build() {
     _repository = ref.watch(authRepositoryProvider);
     _loginUseCase = ref.watch(loginUseCaseProvider);
+
+    final sessionExpiredSubscription = ref
+        .watch(sessionExpiredControllerProvider)
+        .stream
+        .listen((_) {
+          state = const AuthUnauthenticated();
+        });
+    ref.onDispose(sessionExpiredSubscription.cancel);
 
     return const AuthInitial();
   }
@@ -87,6 +95,22 @@ class AuthNotifier extends Notifier<AuthState> {
     }
 
     return state;
+  }
+
+  /// Refreshes the current session using the stored refresh token.
+  Future<bool> refreshSession() async {
+    try {
+      final result = await _repository.refreshSession();
+      if (result == null) {
+        state = const AuthUnauthenticated();
+        return false;
+      }
+      state = AuthAuthenticated(user: result.user, message: result.message);
+      return true;
+    } catch (_) {
+      state = const AuthUnauthenticated();
+      return false;
+    }
   }
 
   /// Logs out the current user.

@@ -9,6 +9,10 @@ abstract class AuthRepository {
   /// Returns [LoginResult] (user + backend message) on success, throws on failure.
   Future<LoginResult> login(String username, String password);
 
+  /// Refreshes the authentication tokens using the stored refresh token.
+  /// Returns [LoginResult] on success, or null if no refresh token exists.
+  Future<LoginResult?> refreshSession();
+
   /// Logs out the current user and clears stored credentials.
   Future<void> logout();
 
